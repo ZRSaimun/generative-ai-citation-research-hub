@@ -24,3 +24,4 @@ Sign in with the magic link, open **Claude upload**, select the prompt code, pas
 ## Tests
 
 `npm run typecheck`, `npm run lint`, and `npm run build` are the local quality gates. Database tests should run against a disposable Supabase branch using the migration and must verify RLS, duplicate hashes, append-only triggers, and export authorization before production release.
+
