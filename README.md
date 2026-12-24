@@ -2,25 +2,41 @@
 
 Evidence collection workspace for **“Verify Before You Trust: A Reproducible Benchmark of Citation Accuracy and Claim Support Across Generative AI Research Assistants.”**
 
-The application preserves raw responses exactly as submitted, computes a SHA-256 receipt, rejects duplicate hashes, and keeps corrections in a separate versioned table. It is a Vite/React TypeScript frontend, Supabase PostgreSQL/Auth backend, and optional Vercel serverless API layer.
+Live site: https://zrsaimun.github.io/generative-ai-citation-research-hub/
+
+The hub preserves raw responses and uploaded research files exactly as submitted. It computes SHA-256 receipts, rejects duplicate response hashes, keeps raw records append-only, and stores corrections/audits as separate records.
+
+## Features
+
+- Supabase magic-link authentication with admin, collector, reviewer and viewer roles.
+- Premium research dashboard with workspace metrics, search, cloud files and activity views.
+- Claude/raw-response upload with original Markdown and JSON metadata file archiving.
+- Private Supabase Storage research cloud with numbered files, metadata and SHA-256 hashes.
+- Reference-level citation audit workspace for DOI verification and claim support.
+- Authenticated JSON, CSV, JSONL, Markdown and citation-audit CSV exports.
+- Supabase Edge Function at `https://dcpacwqhhyaslxstxrmp.supabase.co/functions/v1/research-runs` for authenticated ingestion and exports.
 
 ## Local setup
 
-1. Copy `.env.example` to `.env` and add the Supabase project URL and publishable key. Never put the service-role key in the frontend.
-2. Run the SQL migration in `supabase/migrations/20261223230000_initial_schema.sql`.
-3. Assign roles in `public.users` after users sign in (`admin`, `collector`, `reviewer`, or `viewer`).
-4. Run `npm install`, then `npm run dev`.
+1. Copy `.env.example` to `.env` and add the Supabase project URL and publishable key.
+2. Run the SQL migrations in `supabase/migrations/` against the project.
+3. Install dependencies with `npm install`.
+4. Run `npm run dev`.
 
-The Vercel API requires `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` only in the server environment. The service key must never be committed.
+Never put a service-role key in frontend code. The service role is not required by the browser application or the deployed Edge Function.
 
-## Deployment
+## Research rules
 
-The source repository is private on GitHub. The frontend build is validated by GitHub Actions and the current private hosted deployment is managed separately at `https://research-evidence-hub.saintblue022.chatgpt.site`. The `/api` functions require a serverless host such as Vercel; configure `VITE_API_BASE_URL` to that host before enabling the API-backed ingestion/export routes in production.
+Submit each response exactly as received. Do not fabricate results, rewrite the response, correct author names automatically, infer missing samples or turn uncertainty into confirmation. If a login wall, CAPTCHA, payment screen or security warning appears, stop and request human assistance.
 
-## User guide
+## Quality checks
 
-Sign in with the magic link, open **Claude upload**, select the prompt code, paste the complete response without editing, add original URLs/DOIs one per line, and submit. The receipt displays the record ID and hash. Use the dashboard to review recent hashes and protocol statuses. Use authenticated API exports for downstream analysis.
+```bash
+npm test
+npm run typecheck
+npm run lint
+npm run build
+npm audit --omit=dev --audit-level=high
+```
 
-## Tests
-
-`npm run typecheck`, `npm run lint`, and `npm run build` are the local quality gates. Database tests should run against a disposable Supabase branch using the migration and must verify RLS, duplicate hashes, append-only triggers, and export authorization before production release.
+GitHub Actions runs these checks and deploys the static frontend to GitHub Pages. Database migrations and RLS policies are maintained in the `supabase/migrations/` directory.
