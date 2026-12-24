@@ -10,6 +10,7 @@ The hub preserves raw responses and uploaded research files exactly as submitted
 
 - Supabase magic-link authentication with admin, collector, reviewer and viewer roles.
 - Premium research dashboard with workspace metrics, search, cloud files and activity views.
+- Consistent dark workspace across every page, with a working day/night mode toggle.
 - Claude/raw-response upload with original Markdown and JSON metadata file archiving.
 - Private Supabase Storage research cloud with numbered files, metadata and SHA-256 hashes.
 - Reference-level citation audit workspace for DOI verification and claim support.
