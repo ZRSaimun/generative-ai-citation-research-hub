@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { sha256 } from "../lib/hash";
 import type { ResearchFile } from "../lib/types";
@@ -49,6 +50,15 @@ export default function ResearchCloud() {
   const [receipt, setReceipt] = useState<ResearchFile | null>(null);
   const [viewer, setViewer] = useState<{ file: ResearchFile; url: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const location = useLocation();
+  useEffect(() => {
+    if (location.hash === "#cloud-upload") {
+      document
+        .getElementById("cloud-upload")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      inputRef.current?.focus();
+    }
+  }, [location.hash]);
   async function loadFiles() {
     setLoading(true);
     const { data, error } = await supabase
@@ -168,7 +178,7 @@ export default function ResearchCloud() {
         </p>
       </div>
       <div className="cloud-layout">
-        <form className="upload-form cloud-upload" onSubmit={upload}>
+        <form id="cloud-upload" className="upload-form cloud-upload" onSubmit={upload}>
           <div className="cloud-form-title">
             <span className="cloud-icon">⌁</span>
             <div>
