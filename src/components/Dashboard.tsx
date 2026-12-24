@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import type { ResearchFile, ResearchRun } from '../lib/types';
 import './dashboard.css';
+import './dashboard-premium.css';
 
 type Tab = 'recent' | 'responses' | 'audits' | 'exports';
 
@@ -32,18 +33,21 @@ function fileKind(file: ResearchFile) {
 export default function Dashboard() {
   const [files, setFiles] = useState<ResearchFile[]>([]);
   const [runs, setRuns] = useState<ResearchRun[]>([]);
+  const [audits, setAudits] = useState<Array<{ verification_status: string }>>([]);
   const [tab, setTab] = useState<Tab>('recent');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function loadWorkspace() {
-      const [{ data: fileData }, { data: runData }] = await Promise.all([
+      const [{ data: fileData }, { data: runData }, { data: auditData }] = await Promise.all([
         supabase.from('research_files').select('*').order('created_at', { ascending: false }),
         supabase.from('research_runs').select('*').order('created_at', { ascending: false }),
+        supabase.from('citation_audits').select('verification_status'),
       ]);
       setFiles((fileData ?? []) as ResearchFile[]);
       setRuns((runData ?? []) as ResearchRun[]);
+      setAudits((auditData ?? []) as Array<{ verification_status: string }>);
       setLoading(false);
     }
     loadWorkspace();
@@ -77,6 +81,8 @@ export default function Dashboard() {
       <Link className="workspace-primary-action" to="/files"><span>＋</span> Upload a file</Link>
       <Link className="workspace-secondary-action" to="/upload"><span>＋</span> Add raw AI response</Link>
     </div>
+
+    <div className="workspace-metrics"><div><span>Cloud files</span><strong>{loading ? '—' : files.length}</strong></div><div><span>Raw research runs</span><strong>{loading ? '—' : runs.length}</strong></div><div><span>Verified citations</span><strong>{loading ? '—' : audits.filter((audit) => audit.verification_status === 'verified').length}</strong></div><div><span>Protocol failures</span><strong className={runs.some((run) => run.protocol_status === 'failed') ? 'metric-warn' : ''}>{loading ? '—' : runs.filter((run) => run.protocol_status === 'failed').length}</strong></div></div>
 
     <div className="workspace-shortcuts-head">
       <div className="workspace-tabs" role="tablist" aria-label="Research workspace categories">
