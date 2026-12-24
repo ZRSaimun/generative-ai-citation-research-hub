@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import type { ResearchFile, ResearchRun } from '../lib/types';
-import { dashboardCards } from '../lib/dashboardCards';
 import FilePreviewModal from './FilePreviewModal';
 import './dashboard.css';
 import './dashboard-premium.css';
@@ -15,12 +14,30 @@ function formatBytes(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-function fileKind(file: ResearchFile) {
+function fileKind(file: ResearchFile): Tab {
   const name = `${file.display_name} ${file.original_file_name}`.toLowerCase();
   if (name.includes('audit') || name.includes('citation')) return 'audits';
   if (name.includes('export') || name.endsWith('.csv') || name.endsWith('.jsonl')) return 'exports';
-  if (name.includes('response') || name.includes('claude') || name.includes('gemini') || name.includes('perplexity')) return 'responses';
+  if (name.includes('response') || name.includes('claude') || name.includes('gemini') || name.includes('perplexity') || name.includes('chatgpt')) return 'responses';
   return 'recent';
+}
+
+function fileBadge(file: ResearchFile) {
+  const extension = file.original_file_name.split('.').pop()?.toUpperCase() || 'FILE';
+  if (extension === 'DOCX' || extension === 'DOC') return 'WORD';
+  if (extension === 'PDF') return 'PDF';
+  if (extension === 'XLSX' || extension === 'XLS' || extension === 'CSV') return 'DATA';
+  if (extension === 'MD' || extension === 'TXT') return 'TEXT';
+  return extension.slice(0, 6);
+}
+
+function fileAccent(file: ResearchFile) {
+  const kind = fileBadge(file);
+  if (kind === 'WORD') return 'word';
+  if (kind === 'PDF') return 'pdf';
+  if (kind === 'DATA') return 'data';
+  if (kind === 'TEXT') return 'text';
+  return 'file';
 }
 
 export default function Dashboard() {
@@ -31,12 +48,20 @@ export default function Dashboard() {
   const [tab, setTab] = useState<Tab>('recent');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [signedIn, setSignedIn] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [openError, setOpenError] = useState('');
   const [viewer, setViewer] = useState<{ file: ResearchFile; url: string } | null>(null);
 
   useEffect(() => {
     async function loadWorkspace() {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        setSignedIn(false);
+        setLoading(false);
+        return;
+      }
+      setSignedIn(true);
       const [{ data: fileData, error: fileError }, { data: runData, error: runError }, { data: auditData, error: auditError }] = await Promise.all([
         supabase.from('research_files').select('*').order('created_at', { ascending: false }),
         supabase.from('research_runs').select('*').order('created_at', { ascending: false }),
@@ -60,9 +85,11 @@ export default function Dashboard() {
 
   async function openFile(file: ResearchFile) {
     setOpenError('');
-    // Files are private: the preview uses a short-lived signed URL issued only to an authenticated session.
     const { data, error } = await supabase.storage.from('research-files').createSignedUrl(file.storage_path, 300);
-    if (error || !data?.signedUrl) { setOpenError(error?.message ?? 'The file could not be opened.'); return; }
+    if (error || !data?.signedUrl) {
+      setOpenError(error?.message ?? 'The file could not be opened.');
+      return;
+    }
     setViewer({ file, url: data.signedUrl });
   }
 
@@ -78,39 +105,55 @@ export default function Dashboard() {
       <Link className="workspace-secondary-action" to="/upload"><span>＋</span> Add raw AI response</Link>
     </div>
 
-    <div className="workspace-metrics"><div><span>Cloud files</span><strong>{loading ? '—' : files.length}</strong></div><div><span>Raw research runs</span><strong>{loading ? '—' : runs.length}</strong></div><div><span>Verified citations</span><strong>{loading ? '—' : audits.filter((audit) => audit.verification_status === 'verified').length}</strong></div><div><span>Protocol failures</span><strong className={runs.some((run) => run.protocol_status === 'failed') ? 'metric-warn' : ''}>{loading ? '—' : runs.filter((run) => run.protocol_status === 'failed').length}</strong></div></div>
+    <div className="workspace-metrics">
+      <div><span>Cloud files</span><strong>{loading ? '—' : signedIn ? files.length : 'Protected'}</strong></div>
+      <div><span>Raw research runs</span><strong>{loading ? '—' : signedIn ? runs.length : 'Protected'}</strong></div>
+      <div><span>Verified citations</span><strong>{loading ? '—' : signedIn ? audits.filter((audit) => audit.verification_status === 'verified').length : 'Protected'}</strong></div>
+      <div><span>Protocol failures</span><strong className={runs.some((run) => run.protocol_status === 'failed') ? 'metric-warn' : ''}>{loading ? '—' : signedIn ? runs.filter((run) => run.protocol_status === 'failed').length : 'Protected'}</strong></div>
+    </div>
+
     {loadError && <div className="error">Some workspace data could not be loaded: {loadError}</div>}
 
     <div className="workspace-shortcuts-head">
       <div className="workspace-tabs" role="tablist" aria-label="Research workspace categories">
-        <button type="button" className={tab === 'recent' ? 'selected' : ''} onClick={() => setTab('recent')}>Recent</button>
-        <button type="button" className={tab === 'responses' ? 'selected' : ''} onClick={() => setTab('responses')}>Raw responses</button>
-        <button type="button" className={tab === 'audits' ? 'selected' : ''} onClick={() => setTab('audits')}>Citation audits</button>
-        <button type="button" className={tab === 'exports' ? 'selected' : ''} onClick={() => setTab('exports')}>Exports</button>
+        {(['recent', 'responses', 'audits', 'exports'] as Tab[]).map((value) => <button type="button" role="tab" aria-selected={tab === value} className={tab === value ? 'selected' : ''} onClick={() => setTab(value)} key={value}>{value === 'recent' ? 'Recent' : value === 'responses' ? 'Raw responses' : value === 'audits' ? 'Citation audits' : 'Exports'}</button>)}
       </div>
       <label className="template-search"><span>⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search research files" /></label>
     </div>
 
-    <div className="workspace-cards">
-      {dashboardCards.map((card) => <button type="button" key={card.title} className="workspace-card" onClick={() => navigate(card.to)} aria-label={`Open ${card.title}`}>
-        <div className="workspace-card-art"><span>{card.icon}</span><small>RESEARCH HUB</small></div>
-        <strong>{card.title}</strong>
-        <p>{card.description}</p>
-        <span className="workspace-card-open">Open →</span>
+    {!signedIn && !loading ? <div className="workspace-protected">
+      <div className="workspace-protected-icon">⌕</div>
+      <div><strong>Sign in to view your research files</strong><p>Your uploaded Word files, raw responses and audit packages are private and available after secure sign-in.</p></div>
+      <Link className="workspace-primary-action" to="/login">Sign in →</Link>
+    </div> : <div className="workspace-cards">
+      {loading ? <div className="workspace-card-loading">Loading your research files…</div> : visibleFiles.length === 0 ? <div className="workspace-empty-card">
+        <div className="workspace-card-art"><span>＋</span><small>RESEARCH CLOUD</small></div>
+        <strong>No files in this view yet</strong>
+        <p>Upload a Word file, raw response, audit or export and it will appear here.</p>
+        <Link className="workspace-card-open" to="/files#cloud-upload">Upload a file →</Link>
+      </div> : visibleFiles.slice(0, 8).map((file) => <button type="button" key={file.id} className="workspace-card workspace-file-card" onClick={() => openFile(file)} aria-label={`Open ${file.display_name} online`}>
+        <div className={`workspace-card-art file-art-${fileAccent(file)}`}>
+          <span className="workspace-file-badge">{fileBadge(file)}</span>
+          <small>FILE #{file.file_number}</small>
+        </div>
+        <strong title={file.display_name}>{file.display_name}</strong>
+        <p>{file.original_file_name} · {new Date(file.created_at).toLocaleDateString('en-GB')}</p>
+        <span className="workspace-card-open">Open online →</span>
       </button>)}
-    </div>
+    </div>}
+
+    {openError && <div className="error workspace-open-error">{openError}</div>}
 
     <div className="my-documents-head">
-      <div><h2>My research documents</h2><p>{files.length} cloud file{files.length === 1 ? '' : 's'} · {runs.length} raw run{runs.length === 1 ? '' : 's'}</p></div>
+      <div><h2>My research documents</h2><p>{signedIn ? `${files.length} cloud file${files.length === 1 ? '' : 's'} · ${runs.length} raw run${runs.length === 1 ? '' : 's'}` : 'Private workspace · sign in to access your files'}</p></div>
       <Link className="all-documents-link" to="/files">Open research cloud →</Link>
     </div>
 
     <div className="documents-panel">
       <div className="documents-toolbar"><button type="button" className={`document-filter ${tab === 'recent' ? 'active' : ''}`} onClick={() => setTab('recent')}>◷ &nbsp; Recent</button><div className="document-search"><span>⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Filter by name or type" /></div></div>
-      {openError && <div className="error">{openError}</div>}
       <div className="document-table-head"><span>Name</span><span>Opened</span><span>Owner</span><span>Activity</span></div>
-      {loading ? <div className="documents-empty">Loading your research workspace…</div> : visibleFiles.length === 0 ? <div className="documents-empty"><strong>No files in this view yet</strong><span>Upload a research file and it will appear here with its permanent number and SHA-256 receipt.</span><Link to="/files#cloud-upload">Upload your first file →</Link></div> : <div className="document-rows">{visibleFiles.slice(0, 12).map((file) => <button type="button" className="document-row" key={file.id} onClick={() => openFile(file)}>
-        <div className="document-name"><span className="document-file-icon">{file.original_file_name.toLowerCase().endsWith('.pdf') ? 'PDF' : 'DOC'}</span><div><strong>{file.display_name}</strong><small>#{file.file_number} · {file.original_file_name}</small></div></div>
+      {!signedIn ? <div className="documents-empty"><strong>Research files are protected</strong><span>Sign in to see uploaded documents and open them online.</span><Link to="/login">Sign in to research hub →</Link></div> : loading ? <div className="documents-empty">Loading your research workspace…</div> : visibleFiles.length === 0 ? <div className="documents-empty"><strong>No files in this view yet</strong><span>Upload a research file and it will appear here with its permanent number and SHA-256 receipt.</span><Link to="/files#cloud-upload">Upload your first file →</Link></div> : <div className="document-rows">{visibleFiles.slice(0, 12).map((file) => <button type="button" className="document-row" key={file.id} onClick={() => openFile(file)}>
+        <div className="document-name"><span className={`document-file-icon file-icon-${fileAccent(file)}`}>{fileBadge(file)}</span><div><strong>{file.display_name}</strong><small>#{file.file_number} · {file.original_file_name}</small></div></div>
         <span>{new Date(file.created_at).toLocaleDateString('en-GB')}</span>
         <span>Research team</span>
         <span>{formatBytes(file.file_size)} · SHA-256</span>
