@@ -1,3 +1,117 @@
-import {useEffect,useState} from 'react'; import {supabase} from '../lib/supabase'; import type {ResearchRun} from '../lib/types';
-export default function Dashboard(){const [runs,setRuns]=useState<ResearchRun[]>([]);const [loading,setLoading]=useState(true);useEffect(()=>{supabase.from('research_runs').select('*').order('created_at',{ascending:false}).then(({data})=>{setRuns((data??[]) as ResearchRun[]);setLoading(false)})},[]);const platforms=[...new Set(runs.map(r=>r.platform))];const failures=runs.filter(r=>r.protocol_status==='failed').length;return <><section className="hero"><div><p className="eyebrow">REPRODUCIBLE ACADEMIC BENCHMARK</p><h1>Evidence you can inspect.<br/><em>Claims you can verify.</em></h1><p className="lede">A controlled workspace for collecting raw responses from generative AI research assistants and auditing their citations without rewriting the evidence.</p></div><div className="hero-badge"><span>SHA-256</span><strong>Immutable receipts</strong><small>Every raw response is hashed at ingestion.</small></div></section><section className="stats"><Stat label="Total prompts" value="40"/><Stat label="Total runs" value={loading?'—':String(runs.length)}/><Stat label="Platforms" value={loading?'—':String(platforms.length)}/><Stat label="Protocol failures" value={loading?'—':String(failures)} tone={failures?'warn':''}/></section><section className="panel-grid"><div className="panel"><div className="panel-head"><div><p className="eyebrow">COLLECTION ACTIVITY</p><h2>Recent raw runs</h2></div><a className="button-link" href={`${import.meta.env.VITE_API_BASE_URL??''}/api/exports/research-runs.json`}>Export JSON</a></div>{loading?<p>Loading protected records…</p>:runs.length===0?<div className="empty"><span>⌁</span><h3>No research runs yet</h3><p>Authenticate and submit the first response from the Claude upload page.</p></div>:<div className="run-list">{runs.slice(0,8).map(r=><div className="run-row" key={r.id}><div><strong>{r.prompt_code}</strong><span>{r.platform} · {r.model_name||'model not recorded'}</span></div><div className="run-meta"><code>{r.immutable_hash.slice(0,12)}…</code><span className={`status ${r.protocol_status}`}>{r.protocol_status}</span></div></div>)}</div>}</div><div className="panel side-panel"><p className="eyebrow">PROTOCOL</p><h2>Raw-data rules</h2><ul><li>Complete responses are preserved exactly as submitted.</li><li>URLs and DOI strings are never normalised away.</li><li>Missing information stays missing.</li><li>Corrections use versioned records, not edits.</li></ul><div className="callout">If a platform shows a login wall, CAPTCHA, payment screen, or security warning, stop and request human assistance.</div></div></section></>}
-function Stat({label,value,tone}:{label:string;value:string;tone?:string}){return <div className="stat"><span>{label}</span><strong className={tone}>{value}</strong></div>}
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { supabase } from '../lib/supabase';
+import type { ResearchFile, ResearchRun } from '../lib/types';
+import './dashboard.css';
+
+type Tab = 'recent' | 'responses' | 'audits' | 'exports';
+
+const shortcutCards = [
+  { icon: '◉', title: 'Raw AI responses', description: 'Preserve complete platform responses exactly as received.', tab: 'responses' as Tab },
+  { icon: '⌘', title: 'Prompt bank', description: 'Work with the frozen P01–P40 benchmark prompt structure.', tab: 'recent' as Tab },
+  { icon: '✓', title: 'Citation audits', description: 'Review DOI verification and claim-support evidence.', tab: 'audits' as Tab },
+  { icon: '⇩', title: 'Export packages', description: 'Prepare JSON, CSV, JSONL and workbook-compatible data.', tab: 'exports' as Tab },
+  { icon: '▤', title: 'Research manuscript', description: 'Keep the evidence trail connected to the final study.', tab: 'recent' as Tab },
+  { icon: '◌', title: 'Collection protocol', description: 'Follow the rules for genuine, reproducible collection.', tab: 'recent' as Tab },
+];
+
+function formatBytes(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function fileKind(file: ResearchFile) {
+  const name = `${file.display_name} ${file.original_file_name}`.toLowerCase();
+  if (name.includes('audit') || name.includes('citation')) return 'audits';
+  if (name.includes('export') || name.endsWith('.csv') || name.endsWith('.jsonl')) return 'exports';
+  if (name.includes('response') || name.includes('claude') || name.includes('gemini') || name.includes('perplexity')) return 'responses';
+  return 'recent';
+}
+
+export default function Dashboard() {
+  const [files, setFiles] = useState<ResearchFile[]>([]);
+  const [runs, setRuns] = useState<ResearchRun[]>([]);
+  const [tab, setTab] = useState<Tab>('recent');
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function loadWorkspace() {
+      const [{ data: fileData }, { data: runData }] = await Promise.all([
+        supabase.from('research_files').select('*').order('created_at', { ascending: false }),
+        supabase.from('research_runs').select('*').order('created_at', { ascending: false }),
+      ]);
+      setFiles((fileData ?? []) as ResearchFile[]);
+      setRuns((runData ?? []) as ResearchRun[]);
+      setLoading(false);
+    }
+    loadWorkspace();
+  }, []);
+
+  const visibleFiles = useMemo(() => files.filter((file) => {
+    const matchesTab = tab === 'recent' || fileKind(file) === tab;
+    const haystack = `${file.display_name} ${file.original_file_name} ${file.description}`.toLowerCase();
+    return matchesTab && haystack.includes(search.toLowerCase());
+  }), [files, search, tab]);
+
+  async function openFile(file: ResearchFile) {
+    const { data, error } = await supabase.storage.from('research-files').download(file.storage_path);
+    if (error) return;
+    const url = URL.createObjectURL(data);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = file.original_file_name;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  return <section className="workspace-dashboard">
+    <div className="workspace-welcome">
+      <p className="workspace-kicker">YOUR RESEARCH WORKSPACE</p>
+      <h1>Welcome to your<br /><span>Research Hub.</span></h1>
+      <p className="workspace-subtitle">A focused place to collect, preserve and inspect every piece of evidence for <em>Verify Before You Trust.</em></p>
+    </div>
+
+    <div className="workspace-actions">
+      <Link className="workspace-primary-action" to="/files"><span>＋</span> Upload a file</Link>
+      <Link className="workspace-secondary-action" to="/upload"><span>＋</span> Add raw AI response</Link>
+    </div>
+
+    <div className="workspace-shortcuts-head">
+      <div className="workspace-tabs" role="tablist" aria-label="Research workspace categories">
+        <button className={tab === 'recent' ? 'selected' : ''} onClick={() => setTab('recent')}>Recent</button>
+        <button className={tab === 'responses' ? 'selected' : ''} onClick={() => setTab('responses')}>Raw responses</button>
+        <button className={tab === 'audits' ? 'selected' : ''} onClick={() => setTab('audits')}>Citation audits</button>
+        <button className={tab === 'exports' ? 'selected' : ''} onClick={() => setTab('exports')}>Exports</button>
+      </div>
+      <label className="template-search"><span>⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search research files" /></label>
+    </div>
+
+    <div className="workspace-cards">
+      {shortcutCards.map((card) => <button key={card.title} className="workspace-card" onClick={() => setTab(card.tab)}>
+        <div className="workspace-card-art"><span>{card.icon}</span><small>RESEARCH HUB</small></div>
+        <strong>{card.title}</strong>
+        <p>{card.description}</p>
+      </button>)}
+    </div>
+
+    <div className="my-documents-head">
+      <div><h2>My research documents</h2><p>{files.length} cloud file{files.length === 1 ? '' : 's'} · {runs.length} raw run{runs.length === 1 ? '' : 's'}</p></div>
+      <Link className="all-documents-link" to="/files">Open research cloud →</Link>
+    </div>
+
+    <div className="documents-panel">
+      <div className="documents-toolbar"><div className="document-filter active">◷ &nbsp; Recent</div><div className="document-filter">☆ &nbsp; Favourites</div><div className="document-filter">♧ &nbsp; Shared with me</div><div className="document-search"><span>⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Filter by name or type" /></div></div>
+      <div className="document-table-head"><span>Name</span><span>Opened</span><span>Owner</span><span>Activity</span></div>
+      {loading ? <div className="documents-empty">Loading your research workspace…</div> : visibleFiles.length === 0 ? <div className="documents-empty"><strong>No files in this view yet</strong><span>Upload a research file and it will appear here with its permanent number and SHA-256 receipt.</span><Link to="/files">Upload your first file →</Link></div> : <div className="document-rows">{visibleFiles.slice(0, 12).map((file) => <button className="document-row" key={file.id} onClick={() => openFile(file)}>
+        <div className="document-name"><span className="document-file-icon">{file.original_file_name.toLowerCase().endsWith('.pdf') ? 'PDF' : 'DOC'}</span><div><strong>{file.display_name}</strong><small>#{file.file_number} · {file.original_file_name}</small></div></div>
+        <span>{new Date(file.created_at).toLocaleDateString('en-GB')}</span>
+        <span>Research team</span>
+        <span>{formatBytes(file.file_size)} · SHA-256</span>
+      </button>)}</div>}
+    </div>
+
+    <div className="workspace-integrity"><span>✓</span><div><strong>Evidence integrity is active</strong><p>Original files and raw responses remain unchanged. Missing information stays missing.</p></div><code>SHA-256</code></div>
+  </section>;
+}
