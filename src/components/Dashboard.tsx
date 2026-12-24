@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { sha256 } from '../lib/hash';
 import type { ResearchFile, ResearchRun } from '../lib/types';
+import FilePreviewModal from './FilePreviewModal';
 import './dashboard.css';
 import './dashboard-premium.css';
 
@@ -30,6 +32,10 @@ function fileKind(file: ResearchFile) {
   return 'recent';
 }
 
+const allowedExtensions = ['pdf', 'txt', 'md', 'csv', 'json', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'png', 'jpg', 'jpeg', 'zip'];
+const MAX_FILE_SIZE = 50 * 1024 * 1024;
+function safeName(name: string) { return name.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 180) || 'research-file'; }
+
 export default function Dashboard() {
   const [files, setFiles] = useState<ResearchFile[]>([]);
   const [runs, setRuns] = useState<ResearchRun[]>([]);
@@ -37,6 +43,14 @@ export default function Dashboard() {
   const [tab, setTab] = useState<Tab>('recent');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [viewer, setViewer] = useState<{ file: ResearchFile; url: string } | null>(null);
+  const [quickFile, setQuickFile] = useState<File | null>(null);
+  const [quickName, setQuickName] = useState('');
+  const [quickNotes, setQuickNotes] = useState('');
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickBusy, setQuickBusy] = useState(false);
+  const [quickError, setQuickError] = useState('');
+  const [quickInputKey, setQuickInputKey] = useState(0);
 
   useEffect(() => {
     async function loadWorkspace() {
@@ -60,14 +74,36 @@ export default function Dashboard() {
   }), [files, search, tab]);
 
   async function openFile(file: ResearchFile) {
-    const { data, error } = await supabase.storage.from('research-files').download(file.storage_path);
-    if (error) return;
-    const url = URL.createObjectURL(data);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = file.original_file_name;
-    anchor.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    const { data, error } = await supabase.storage.from('research-files').createSignedUrl(file.storage_path, 300);
+    if (error || !data?.signedUrl) { setQuickError(error?.message ?? 'The file could not be opened.'); return; }
+    setViewer({ file, url: data.signedUrl });
+  }
+
+  function selectQuickFile(file: File | null) {
+    setQuickError('');
+    if (!file) return;
+    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+    if (file.size > MAX_FILE_SIZE) { setQuickError('Files must be 50 MB or smaller.'); return; }
+    if (!allowedExtensions.includes(ext)) { setQuickError('This file type is not supported.'); return; }
+    setQuickFile(file); setQuickName(file.name.replace(/\.[^.]+$/, '')); setQuickOpen(true);
+  }
+
+  async function uploadQuickFile(event: React.FormEvent) {
+    event.preventDefault();
+    if (!quickFile || !quickName.trim()) { setQuickError('Choose a file and give it a clear research name.'); return; }
+    setQuickBusy(true); setQuickError('');
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error('Sign in before uploading research files.');
+      const hash = await sha256(await quickFile.arrayBuffer());
+      const path = `${user.id}/${crypto.randomUUID()}-${safeName(quickFile.name)}`;
+      const { error: uploadError } = await supabase.storage.from('research-files').upload(path, quickFile, { contentType: quickFile.type || 'application/octet-stream', upsert: false });
+      if (uploadError) throw uploadError;
+      const { data, error: insertError } = await supabase.from('research_files').insert({ display_name: quickName.trim(), original_file_name: quickFile.name, mime_type: quickFile.type || 'application/octet-stream', file_size: quickFile.size, storage_path: path, sha256: hash, description: quickNotes.trim(), uploaded_by: user.id }).select('*').single();
+      if (insertError) { await supabase.storage.from('research-files').remove([path]); throw insertError; }
+      setFiles((current) => [data as ResearchFile, ...current]); setQuickFile(null); setQuickName(''); setQuickNotes(''); setQuickOpen(false); setQuickInputKey((key) => key + 1);
+    } catch (uploadError) { setQuickError(uploadError instanceof Error ? uploadError.message : 'The file could not be uploaded.'); }
+    finally { setQuickBusy(false); }
   }
 
   return <section className="workspace-dashboard">
@@ -78,7 +114,7 @@ export default function Dashboard() {
     </div>
 
     <div className="workspace-actions">
-      <Link className="workspace-primary-action" to="/files"><span>＋</span> Upload a file</Link>
+      <label className="workspace-primary-action" htmlFor="dashboard-file-picker"><span>＋</span> Upload a file<input key={quickInputKey} id="dashboard-file-picker" type="file" hidden onChange={(event) => selectQuickFile(event.target.files?.[0] ?? null)} /></label>
       <Link className="workspace-secondary-action" to="/upload"><span>＋</span> Add raw AI response</Link>
     </div>
 
@@ -119,5 +155,7 @@ export default function Dashboard() {
     </div>
 
     <div className="workspace-integrity"><span>✓</span><div><strong>Evidence integrity is active</strong><p>Original files and raw responses remain unchanged. Missing information stays missing.</p></div><code>SHA-256</code></div>
+    {quickOpen && <div className="file-viewer-backdrop" role="presentation"><form className="quick-upload-modal" onSubmit={uploadQuickFile}><p className="eyebrow">QUICK CLOUD UPLOAD</p><h2>Save this research file</h2><p className="quick-file-name">{quickFile?.name}</p><label>Research file name<input value={quickName} onChange={(event) => setQuickName(event.target.value)} maxLength={200} /></label><label>Notes <span className="hint">optional</span><textarea value={quickNotes} onChange={(event) => setQuickNotes(event.target.value)} maxLength={2000} placeholder="What is this file used for?" /></label>{quickError && <div className="error">{quickError}</div>}<div className="quick-upload-actions"><button type="button" className="outline-button" onClick={() => { setQuickOpen(false); setQuickFile(null); }}>Cancel</button><button className="primary" type="submit" disabled={quickBusy}>{quickBusy ? 'Hashing and uploading…' : 'Upload original file'}</button></div></form></div>}
+    {viewer && <FilePreviewModal file={viewer.file} previewUrl={viewer.url} onClose={() => setViewer(null)} />}
   </section>;
 }
