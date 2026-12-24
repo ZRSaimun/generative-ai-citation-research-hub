@@ -1,1 +1,10 @@
 html[data-theme=dark] body{background:#111715;color:#e4eee8}html[data-theme=dark] header{background:#18211d;border-bottom-color:#2d3b34}html[data-theme=dark] .panel,html[data-theme=dark] .upload-form,html[data-theme=dark] .stat,html[data-theme=dark] .auth-card,html[data-theme=dark] .command-summary>div,html[data-theme=dark] .command-panel,html[data-theme=dark] .raw-response-card,html[data-theme=dark] .audit-side,html[data-theme=dark] .manuscript-preview{background:#1b2521;border-color:#304139;color:#e4eee8}html[data-theme=dark] input,html[data-theme=dark] textarea,html[data-theme=dark] select{background:#202d27;border-color:#3a4d42;color:#e4eee8}html[data-theme=dark] .command-panel h2,html[data-theme=dark] .panel h2,html[data-theme=dark] .page-heading h1,html[data-theme=dark] .raw-response-card pre{color:#e4eee8}html[data-theme=dark] .raw-response-card pre{background:#15201b}html[data-theme=dark] footer{border-color:#2d3b34}
+
+/* High-contrast dark surfaces for every page, not only the dashboard */
+html[data-theme=dark] .next-run-panel{background:#202b38;border-color:#35506d}
+html[data-theme=dark] .run-register-grid .run-cell{background:#15181b;border-color:#343b43;color:#e8edf2}
+html[data-theme=dark] .run-cell strong{color:#dfe8f1}.run-cell span,.run-cell em{color:#9aa6b2!important}
+html[data-theme=dark] .graph-node{background:#17212b;border-color:#35506d}.graph-node b{color:#79aef5}.graph-node span{color:#a8b5c1}
+html[data-theme=dark] .run-meta-grid>div,html[data-theme=dark] .manuscript-status>div{background:#20252a}
+html[data-theme=dark] .hash-receipt{background:#2d2a20;color:#e1d18f}
+html[data-theme=dark] .command-trigger,html[data-theme=dark] .theme-toggle{color:#c8d2dc}
