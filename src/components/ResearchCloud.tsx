@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { sha256 } from "../lib/hash";
 import type { ResearchFile } from "../lib/types";
+import FilePreviewModal from "./FilePreviewModal";
 import "./research-cloud.css";
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
@@ -46,6 +47,7 @@ export default function ResearchCloud() {
   const [selected, setSelected] = useState<File | null>(null);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<ResearchFile | null>(null);
+  const [viewer, setViewer] = useState<{ file: ResearchFile; url: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   async function loadFiles() {
     setLoading(true);
@@ -147,19 +149,12 @@ export default function ResearchCloud() {
     setError("");
     const { data, error } = await supabase.storage
       .from("research-files")
-      .download(file.storage_path);
-    if (error) {
-      setError(error.message);
+      .createSignedUrl(file.storage_path, 300);
+    if (error || !data?.signedUrl) {
+      setError(error?.message ?? "The file could not be opened.");
       return;
     }
-    const url = URL.createObjectURL(data);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = file.original_file_name;
-    anchor.target = "_blank";
-    anchor.rel = "noopener";
-    anchor.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    setViewer({ file, url: data.signedUrl });
   }
   return (
     <section>
@@ -270,9 +265,10 @@ export default function ResearchCloud() {
                   </div>
                   <button
                     className="outline-button"
+                    type="button"
                     onClick={() => openFile(file)}
                   >
-                    Open
+                    View online
                   </button>
                 </div>
               ))}
@@ -285,6 +281,7 @@ export default function ResearchCloud() {
         timestamp, uploader, and SHA-256 receipt. It does not rewrite or
         silently correct your documents.
       </div>
+      {viewer && <FilePreviewModal file={viewer.file} previewUrl={viewer.url} onClose={() => setViewer(null)} />}
     </section>
   );
 }
