@@ -15,7 +15,7 @@ The Vercel API requires `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` only in t
 
 ## Deployment
 
-The frontend is GitHub Pages-compatible through the included workflow. The `/api` functions require a serverless host such as Vercel; configure `VITE_API_BASE_URL` to that host. The repository is intentionally not described as deployed until the GitHub, Supabase, Auth, upload, and export checks have passed in the target environments.
+The source repository is private on GitHub. The frontend build is validated by GitHub Actions and the current private hosted deployment is managed separately at `https://research-evidence-hub.saintblue022.chatgpt.site`. The `/api` functions require a serverless host such as Vercel; configure `VITE_API_BASE_URL` to that host before enabling the API-backed ingestion/export routes in production.
 
 ## User guide
 
@@ -24,4 +24,3 @@ Sign in with the magic link, open **Claude upload**, select the prompt code, pas
 ## Tests
 
 `npm run typecheck`, `npm run lint`, and `npm run build` are the local quality gates. Database tests should run against a disposable Supabase branch using the migration and must verify RLS, duplicate hashes, append-only triggers, and export authorization before production release.
-
