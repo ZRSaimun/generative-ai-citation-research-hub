@@ -2,7 +2,15 @@ create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path=public as $$
 begin
   insert into public.users(id,email,role)
-  values(new.id,new.email,case when not exists (select 1 from public.users where role='admin') then 'admin' else 'viewer' end)
+  values(
+    new.id,
+    new.email,
+    case
+      when not exists (select 1 from public.users where role='admin'::public.app_role)
+        then 'admin'::public.app_role
+      else 'viewer'::public.app_role
+    end
+  )
   on conflict(id) do nothing;
   return new;
 end;
