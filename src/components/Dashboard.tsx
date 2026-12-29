@@ -31,6 +31,13 @@ function fileBadge(file: ResearchFile) {
   return extension.slice(0, 6);
 }
 
+const PUBLIC_RESOURCES = [
+  { href: '/manuscript', title: 'Research manuscript', description: 'Read the current evidence-linked draft and study scope.', badge: 'MANUSCRIPT', accent: 'word', protected: false },
+  { href: '/prompts', title: 'Frozen prompt bank', description: 'Review the P01–P40 benchmark prompt structure.', badge: 'PROMPTS', accent: 'text', protected: false },
+  { href: '/protocol', title: 'Collection protocol', description: 'See the reproducibility and evidence-integrity rules.', badge: 'PROTOCOL', accent: 'data', protected: false },
+  { href: '/audits', title: 'Citation audit workspace', description: 'Detailed DOI checks and claim-support decisions.', badge: 'PRIVATE', accent: 'pdf', protected: true },
+] as const;
+
 function fileAccent(file: ResearchFile) {
   const kind = fileBadge(file);
   if (kind === 'WORD') return 'word';
@@ -104,6 +111,30 @@ export default function Dashboard() {
       <button type="button" className="workspace-primary-action" onClick={() => navigate('/files#cloud-upload')}><span>＋</span> Upload a file</button>
       <Link className="workspace-secondary-action" to="/upload"><span>＋</span> Add raw AI response</Link>
     </div>
+
+    <section className="public-library" aria-labelledby="public-library-title">
+      <div className="public-library-heading">
+        <div>
+          <p className="workspace-kicker">PUBLIC RESEARCH LIBRARY</p>
+          <h2 id="public-library-title">Explore selected evidence.</h2>
+        </div>
+        <p>Selected project materials are open to visitors. Original responses and working records stay protected.</p>
+      </div>
+      <div className="public-library-grid">
+        {PUBLIC_RESOURCES.map((resource) => {
+          const locked = resource.protected && !signedIn;
+          return <Link key={resource.href} className="public-resource-card" to={locked ? '/login' : resource.href} aria-label={locked ? `${resource.title} — sign in required` : `Open ${resource.title}`}>
+            <div className={`public-resource-art file-art-${resource.accent}`}>
+              <span className="workspace-file-badge">{resource.badge}</span>
+              <small>{locked ? 'SIGN-IN REQUIRED' : 'OPEN TO VISITORS'}</small>
+            </div>
+            <strong>{resource.title}{locked ? ' 🔒' : ''}</strong>
+            <p>{resource.description}</p>
+            <span className="workspace-card-open">{locked ? 'Request access →' : 'Open online →'}</span>
+          </Link>;
+        })}
+      </div>
+    </section>
 
     <div className="workspace-metrics">
       <div><span>Cloud files</span><strong>{loading ? '—' : signedIn ? files.length : 'Protected'}</strong></div>
