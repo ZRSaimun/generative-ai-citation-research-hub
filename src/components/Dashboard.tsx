@@ -82,6 +82,19 @@ export default function Dashboard() {
       setLoading(false);
     }
     loadWorkspace();
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!session) {
+        setSignedIn(false);
+        setFiles([]);
+        setRuns([]);
+        setAudits([]);
+        setLoadError('');
+        setLoading(false);
+      } else {
+        loadWorkspace();
+      }
+    });
+    return () => subscription.unsubscribe();
   }, []);
 
   const visibleFiles = useMemo(() => files.filter((file) => {
